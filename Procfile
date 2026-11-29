@@ -1,1 +1,1 @@
-python bj_bot.py
+worker: python bj_bot.py
