@@ -1,1 +1,1 @@
-worker: python bot_premium.py
+python bj_bot.py
