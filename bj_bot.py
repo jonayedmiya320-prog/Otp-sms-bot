@@ -100,25 +100,28 @@ def decide_h17(cards, up):
     return act
 
 # ---------- বাটন ইন্টারফেস ----------
-state = {}   # chat_id -> {"dealer": int|None, "cards": [int]}
+state = {}   # chat_id -> {"dealer": int|None, "dl": str, "cards": [int], "labels": [str]}
 
 LABEL = {11: "A"}
 def lab(c): return LABEL.get(c, str(c))
 
+VAL = {"J": 10, "Q": 10, "K": 10, "A": 11}
+def val_of(code):
+    return VAL[code] if code in VAL else int(code)
+
 def rank_rows(prefix):
-    order = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-    btns = [{"text": lab(c), "callback_data": f"{prefix}:{c}"} for c in order]
-    return [btns[:5], btns[5:]]
+    rows = [["2", "3", "4", "5", "6"], ["7", "8", "9", "10", "J"], ["Q", "K", "A"]]
+    return [[{"text": c, "callback_data": f"{prefix}:{c}"} for c in row] for row in rows]
 
 def screen(chat_id):
-    st = state.setdefault(chat_id, {"dealer": None, "cards": []})
+    st = state.setdefault(chat_id, {"dealer": None, "dl": "", "cards": [], "labels": []})
     if st["dealer"] is None:
-        text = "🃏 *ডিলারের কার্ড কোনটা?*\n(10 = 10/J/Q/K)"
+        text = "🃏 *ডিলারের কার্ড কোনটা?*"
         kb = rank_rows("d") + [[{"text": "📊 সিমুলেশন (১ লাখ হাত)", "callback_data": "sim"}]]
         return text, kb
-    d = lab(st["dealer"])
+    d = st["dl"]
     cards = st["cards"]
-    head = f"🎩 ডিলার: *{d}*\n🧑 আপনার কার্ড: " + (" ".join(f"*{lab(c)}*" for c in cards) if cards else "—")
+    head = f"🎩 ডিলার: *{d}*\n🧑 আপনার কার্ড: " + (" ".join(f"*{x}*" for x in st["labels"]) if cards else "—")
     ctrl = [[
         {"text": "↩️ শেষ কার্ড মুছুন", "callback_data": "undo"},
         {"text": "🎩 ডিলার বদলান", "callback_data": "chd"},
@@ -165,18 +168,23 @@ def handle_callback(cq):
     chat_id = msg.get("chat", {}).get("id")
     mid = msg.get("message_id")
     data = cq.get("data", "")
-    st = state.setdefault(chat_id, {"dealer": None, "cards": []})
+    st = state.setdefault(chat_id, {"dealer": None, "dl": "", "cards": [], "labels": []})
     if data.startswith("d:"):
-        st["dealer"] = int(data[2:])
+        st["dl"] = data[2:]
+        st["dealer"] = val_of(st["dl"])
     elif data.startswith("p:"):
-        st["cards"].append(int(data[2:]))
+        st["labels"].append(data[2:])
+        st["cards"].append(val_of(data[2:]))
     elif data == "undo":
-        if st["cards"]: st["cards"].pop()
+        if st["cards"]:
+            st["cards"].pop()
+            st["labels"].pop()
     elif data == "chd":
         st["dealer"] = None
     elif data == "new":
         st["dealer"] = None
         st["cards"] = []
+        st["labels"] = []
     elif data == "sim":
         send(chat_id, "⏳ 100,000 হাত খেলছি...")
         threading.Thread(target=run_sim, args=(chat_id, 100000), daemon=True).start()
@@ -220,7 +228,7 @@ def handle(msg):
         return
     low = text.lower()
     if low.startswith("/start") or low.startswith("/menu"):
-        state[chat_id] = {"dealer": None, "cards": []}
+        state[chat_id] = {"dealer": None, "dl": "", "cards": [], "labels": []}
         show(chat_id)
     elif low.startswith("/help"):
         send(chat_id, HELP)
